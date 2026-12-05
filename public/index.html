@@ -1153,10 +1153,10 @@ function auClueText(p, k) {
     case 'alt': return p.alt ? p.alt.toFixed(2).replace('.', ',') + ' m' : 'Sin dato de altura';
     case 'sel': return p.sel ? 'Jugó en su selección' : 'Nunca jugó en su selección';
     case 'tray': {
-      if (p.gk) { const A = p.a, n = A ? Math.max(0, A.n - A.afuera) : 0; return n ? 'Atajó ' + A.sv + ' de ' + n + ' al arco en tandas' : 'Sin penales registrados'; }
+      if (p.gk) { const A = p.a, n = A ? Math.max(0, A.n - A.afuera) : 0; return n ? 'Atajó ' + A.sv + ' de ' + n : 'Sin penales registrados'; }
       const K = p.k, out = [];
-      if (K && K.n) out.push(K.g + ' de ' + K.n + ' en tandas');
-      if (p.pen) out.push(p.pen + (p.pen === 1 ? ' gol' : ' goles') + ' de penal en partidos');
+      if (K && K.n) out.push(K.g + ' de ' + K.n);
+      if (p.pen) out.push(p.pen + ' en partidos');
       return out.length ? out.join(' · ') : 'Sin penales registrados';
     }
     case 'tandas': return p.gk ? (p.a && p.a.n ? 'Enfrentó ' + p.a.n + ' penales en tandas y atajó ' + p.a.sv : 'Sin tandas registradas') : (p.k && p.k.n ? 'Pateó ' + p.k.n + ' en tandas y convirtió ' + p.k.g : 'Sin penales en tandas registrados');
@@ -2571,17 +2571,16 @@ function bindMus() {
 
 /* ---------- TUTORIAL "Soy nuevo" ---------- */
 const TUT = [
-  { t: 'El objetivo', x: 'Armás un equipo de 6 leyendas de Boca (5 de campo y 1 arquero) y lo enfrentás a otro en una tanda de penales. Gana el que convierte más.', v: 'team' },
-  { t: '1) La subasta', x: 'Cada jugador sale 15 segundos con todos sus datos a la vista: puesto, década, penales, rasgos y nivel. Ofertá con tus fichas: son 50 para todo el equipo.', v: 'bid' },
-  { t: '2) El orden', x: 'Elegí en 15 segundos el Orden de Pateadores de tus 5 jugadores de campo. El primero patea primero. Tu arquero solo patea si hay empate.', v: 'order' },
-  { t: '3) Apuntar', x: 'Antes de cada penal ves el duelo entre pateador y arquero. Si pateás, tocá el arco donde querés tirar. Los ángulos son más difíciles de atajar, pero también de embocar.', v: 'goal' },
-  { t: '4) La fuerza', x: 'Frená la barra en la zona verde. Más fuerte es más difícil de atajar si el arquero adivina, pero puede salir afuera. Cuanto peor es el pateador, más rápida va la barra.', v: 'meter' },
-  { t: '5) Atajar', x: 'Si atajás, elegí a qué zona tirarte en 15 segundos. Si te tirás al lado contrario no llegás; si adivinás, tenés chances de llegar a la pelota.', v: 'dive' },
-  { t: '6) El final', x: 'Podés escribirle al rival: tu mensaje sale arriba de tu jugador. Al terminar se eligen la figura de la tanda, el mejor pateador y el burro.', v: 'awards' }
+  { t: 'El objetivo', x: 'Armá 6 leyendas de Boca y ganá la tanda de penales.', v: 'team' },
+  { t: '1) Subasta', x: 'Ofertá por cada jugador en 15 segundos. Tenés 50 fichas para todo el equipo.', v: 'bid' },
+  { t: '2) Orden', x: 'Ordená a tus 5 pateadores. El arquero patea solo si hay empate.', v: 'order' },
+  { t: '3) Patear', x: 'Tocá el arco para apuntar y frená la barra en el verde. Más fuerza es más difícil de atajar, pero puede irse afuera.', v: 'kick' },
+  { t: '4) Atajar', x: 'Elegí a qué zona tirarte. Si adivinás el lado, tenés chances de llegar.', v: 'dive' }
 ];
 function tutVisual(v) {
   if (v === 'team') return '<canvas id="tcv" class="pxc" width="150" height="56" data-k="team"></canvas>';
-  if (v === 'goal') return '<canvas id="tcv" class="pxc" width="150" height="80" data-k="goal"></canvas><div class="small muted" style="margin-top:4px">Tocá el arco para marcar tu tiro.</div>';
+  if (v === 'goal') return '<canvas id="tcv" class="pxc" width="150" height="80" data-k="goal"></canvas>';
+  if (v === 'kick') return '<canvas id="tcv" class="pxc" width="150" height="80" data-k="goal"></canvas><div style="margin-top:8px">' + tutVisual('meter') + '</div>';
   if (v === 'meter') return '<div class="cab" style="margin:0;max-width:none"><div class="meter"><div class="mhead"><span>Fuerza</span><b>Frená en la zona verde</b></div><div class="mbar"><i class="mz ms" style="width:35%"></i><i class="mz mg" style="width:18%"></i><i class="mz mr" style="width:47%"></i><b class="mcur tmcur"></b></div><div class="mlab"><span style="width:35%">Suave</span><span style="width:18%">Ideal</span><span style="width:47%">Fuerte</span></div></div></div>';
   if (v === 'dive') return '<div class="tmock"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto">'+[0,1,2,3,4,5,6,7,8].map(i=>`<div style="height:34px;border:2px solid ${i===2?'var(--gold)':'var(--line)'};background:${i===2?'#f4c20d33':'#0003'};display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--gold)">${i===2?'Tirarme':''}</div>`).join('')+'</div></div>';
   if (v === 'bid') return `<div class="tmock"><div class="bidrow" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center"><div><small>Oferta actual</small><b>12</b></div><div><small>Lidera</small><b>Rival</b></div><div><small>Tu tope</small><b>40</b></div></div><div class="row" style="margin-top:8px;justify-content:center"><span class="btn" style="padding:8px 14px">Ofertar 13</span><span class="btn ghost" style="padding:8px 14px">Retirarme</span></div></div>`;

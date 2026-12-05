@@ -31,8 +31,8 @@ const MORALE = { goal: .35, miss: -.12 };
    Un jugador mejor tiene la zona más ancha (llega más fuerte sin riesgo) y el cursor más lento. */
 const PW = { zc: .62, s0a: 1.02, s0b: .42, sx0: .30, sx1: .375, sxr: .55, pm0: .03, pmr: .17 };
 function meterOf(p) {
-  const l = clamp(ovr(p), 30, 99), q = (l - 30) / 69, zw = .05 + .04 * q;
-  return { zc: PW.zc, zw, zl: PW.zc - zw, zh: PW.zc + zw, period: Math.round(1050 + 650 * q), sd: .09 - .05 * q };
+  const l = clamp(ovr(p), 30, 99), q = (l - 30) / 69, zw = .04 + .035 * q;
+  return { zc: PW.zc, zw, zl: PW.zc - zw, zh: PW.zc + zw, period: Math.round(520 + 430 * q), sd: .09 - .05 * q };
 }
 const pwLv = (lv, z) => lv === 0 ? .35 : lv === 1 ? z.zh * .96 : z.zh + .5 * (1 - z.zh);
 function pwOf(kick, z) {
@@ -523,10 +523,10 @@ function auClueText(p, k) {
     case 'alt': return p.alt ? p.alt.toFixed(2).replace('.', ',') + ' m' : 'Sin dato de altura';
     case 'sel': return p.sel ? 'Jugó en su selección' : 'Nunca jugó en su selección';
     case 'tray': {
-      if (p.gk) { const A = p.a, n = A ? Math.max(0, A.n - A.afuera) : 0; return n ? 'Atajó ' + A.sv + ' de ' + n + ' al arco en tandas' : 'Sin penales registrados'; }
+      if (p.gk) { const A = p.a, n = A ? Math.max(0, A.n - A.afuera) : 0; return n ? 'Atajó ' + A.sv + ' de ' + n : 'Sin penales registrados'; }
       const K = p.k, out = [];
-      if (K && K.n) out.push(K.g + ' de ' + K.n + ' en tandas');
-      if (p.pen) out.push(p.pen + (p.pen === 1 ? ' gol' : ' goles') + ' de penal en partidos');
+      if (K && K.n) out.push(K.g + ' de ' + K.n);
+      if (p.pen) out.push(p.pen + ' en partidos');
       return out.length ? out.join(' · ') : 'Sin penales registrados';
     }
     case 'tandas': return p.gk ? (p.a && p.a.n ? 'Enfrentó ' + p.a.n + ' penales en tandas y atajó ' + p.a.sv : 'Sin tandas registradas') : (p.k && p.k.n ? 'Pateó ' + p.k.n + ' en tandas y convirtió ' + p.k.g : 'Sin penales en tandas registrados');
