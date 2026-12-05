@@ -621,6 +621,9 @@ details.tlr summary{cursor:pointer;font:600 17px var(--display);letter-spacing:.
   .np b{font-size:10px}.np small{font-size:7px}.np i{font-size:8px}
   .fb{max-width:50%}
 }
+@keyframes tmov{from{left:2%}to{left:98%}}
+.tmcur{animation:tmov .9s linear infinite alternate}
+@media(prefers-reduced-motion:reduce){.tmcur{animation:none;left:50%}}
 </style>
 </head>
 <body>
@@ -2569,15 +2572,20 @@ function bindMus() {
 /* ---------- TUTORIAL "Soy nuevo" ---------- */
 const TUT = [
   { t: 'El objetivo', x: 'Armás un equipo de 6 leyendas de Boca (5 de campo y 1 arquero) y lo enfrentás a otro en una tanda de penales. Gana el que convierte más.', v: 'team' },
-  { t: '1) La subasta', x: 'Los jugadores salen de a uno. Con los segundos aparecen el nombre y el nivel. Ofertá más que la IA con tus fichas: son 50 para todo el equipo.', v: 'bid' },
-  { t: '2) El orden', x: 'Ordená a tus 5 jugadores de campo. El primero de la lista patea primero. Tu arquero solo patea si hay empate.', v: 'order' },
-  { t: '3) Cada penal', x: 'Si pateás, tocá el arco para apuntar y frená el cursor de fuerza en la zona verde: más fuerte es más difícil de atajar, pero puede salir afuera. Si atajás, elegí a qué zona tirarte. Tenés 15 segundos.', v: 'goal' }
+  { t: '1) La subasta', x: 'Cada jugador sale 15 segundos con todos sus datos a la vista: puesto, década, penales, rasgos y nivel. Ofertá con tus fichas: son 50 para todo el equipo.', v: 'bid' },
+  { t: '2) El orden', x: 'Elegí en 15 segundos el Orden de Pateadores de tus 5 jugadores de campo. El primero patea primero. Tu arquero solo patea si hay empate.', v: 'order' },
+  { t: '3) Apuntar', x: 'Antes de cada penal ves el duelo entre pateador y arquero. Si pateás, tocá el arco donde querés tirar. Los ángulos son más difíciles de atajar, pero también de embocar.', v: 'goal' },
+  { t: '4) La fuerza', x: 'Frená la barra en la zona verde. Más fuerte es más difícil de atajar si el arquero adivina, pero puede salir afuera. Cuanto peor es el pateador, más rápida va la barra.', v: 'meter' },
+  { t: '5) Atajar', x: 'Si atajás, elegí a qué zona tirarte en 15 segundos. Si te tirás al lado contrario no llegás; si adivinás, tenés chances de llegar a la pelota.', v: 'dive' },
+  { t: '6) El final', x: 'Podés escribirle al rival: tu mensaje sale arriba de tu jugador. Al terminar se eligen la figura de la tanda, el mejor pateador y el burro.', v: 'awards' }
 ];
 function tutVisual(v) {
   if (v === 'team') return '<canvas id="tcv" class="pxc" width="150" height="56" data-k="team"></canvas>';
-  if (v === 'goal') return '<canvas id="tcv" class="pxc" width="150" height="80" data-k="goal"></canvas><div class="small muted" style="margin-top:4px">Verde: remate seguro. Más a la derecha: más fuerte y más riesgoso.</div>';
+  if (v === 'goal') return '<canvas id="tcv" class="pxc" width="150" height="80" data-k="goal"></canvas><div class="small muted" style="margin-top:4px">Tocá el arco para marcar tu tiro.</div>';
+  if (v === 'meter') return '<div class="cab" style="margin:0;max-width:none"><div class="meter"><div class="mhead"><span>Fuerza</span><b>Frená en la zona verde</b></div><div class="mbar"><i class="mz ms" style="width:35%"></i><i class="mz mg" style="width:18%"></i><i class="mz mr" style="width:47%"></i><b class="mcur tmcur"></b></div><div class="mlab"><span style="width:35%">Suave</span><span style="width:18%">Ideal</span><span style="width:47%">Fuerte</span></div></div></div>';
+  if (v === 'dive') return '<div class="tmock"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto">'+[0,1,2,3,4,5,6,7,8].map(i=>`<div style="height:34px;border:2px solid ${i===2?'var(--gold)':'var(--line)'};background:${i===2?'#f4c20d33':'#0003'};display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--gold)">${i===2?'Tirarme':''}</div>`).join('')+'</div></div>';
   if (v === 'bid') return `<div class="tmock"><div class="bidrow" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center"><div><small>Oferta actual</small><b>12</b></div><div><small>Lidera</small><b>Rival</b></div><div><small>Tu tope</small><b>40</b></div></div><div class="row" style="margin-top:8px;justify-content:center"><span class="btn" style="padding:8px 14px">Ofertar 13</span><span class="btn ghost" style="padding:8px 14px">Retirarme</span></div></div>`;
-  if (v === 'order') return `<div class="tmock">${['Jugador 1 · patea primero', 'Jugador 2', 'Jugador 3', 'Jugador 4', 'Jugador 5'].map((x, i) => `<div style="display:flex;gap:8px;padding:3px 0"><b style="color:var(--gold);width:16px">${i + 1}</b><span>${x}</span><span class="muted" style="margin-left:auto">▲ ▼</span></div>`).join('')}</div>`;
+  if (v === 'order') return `<div class="tmock">${['Jugador 1 · primero', 'Jugador 2', 'Jugador 3', 'Jugador 4', 'Jugador 5'].map((x, i) => `<div style="display:flex;gap:8px;padding:3px 0"><b style="color:var(--gold);width:16px">${i + 1}</b><span>${x}</span><span style="margin-left:auto;color:var(--gold)">Nivel ${[88, 81, 76, 70, 64][i]}</span><span class="muted">▲ ▼</span></div>`).join('')}</div>`;
   if (v === 'awards') return '<div class="tmock" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="tg">Figura de la tanda</span><span class="tg">Mejor pateador</span><span class="tg">El burro</span></div>';
   return '';
 }
