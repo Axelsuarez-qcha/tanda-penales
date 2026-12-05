@@ -10,7 +10,9 @@ const BY = {}; PLAYERS.forEach(p => BY[p.id] = p);
 
 const PORT = process.env.PORT || 3000;
 const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
-const SOLD_MS = 6000, SHOT_MS = 15000, SHOW_MS = 5500, ORDER_MS = 15000, OVER_MS = 30000, IDLE_MS = 20 * 60 * 1000;
+const T = k => process.env.TEST_FAST ? 1 : k;   // TEST_FAST=1 acorta los tiempos para probar en local
+const SOLD_MS = T(1) * (process.env.TEST_FAST ? 800 : 6000), SHOT_MS = 15000 + 2300 /* cinemática VS */, SHOW_MS = process.env.TEST_FAST ? 4200 : 5500, ORDER_MS = process.env.TEST_FAST ? 3000 : 15000, OVER_MS = process.env.TEST_FAST ? 1500 : 30000, IDLE_MS = 20 * 60 * 1000;
+const LOT_SEC = process.env.TEST_FAST ? 3 : 15;
 
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/health')) { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
@@ -68,7 +70,7 @@ function presence(r) { for (const s of [0, 1]) if (r.p[s]) send(r.p[s].ws, { t: 
 
 /* ---------- transiciones ---------- */
 function startAuction(r, kicker, now) {
-  const A = E.auNew(PLAYERS, E.mulberry32(rnd32()), { lotSec: r.opts.lotSec });
+  const A = E.auNew(PLAYERS, E.mulberry32(rnd32()), { lotSec: process.env.TEST_FAST ? LOT_SEC : r.opts.lotSec });
   E.auStart(A, kicker); E.auNext(A, now);
   r.au = { A, phase: A.over ? 'over' : 'lot', until: 0, ready: [false, false], overAt: now, sig: '' };
   r.phase = 'au'; push(r);
@@ -88,9 +90,9 @@ function startMatch(r, now) {
   r.phase = 'match'; push(r);
 }
 function autoKick(r) {
-  const g = r.rng;
-  if (r.opts.mode === 'zonas') { const z = E.ZONES[Math.floor(g() * 9)]; return { x: z.x, y: z.y, type: 'normal' }; }
-  return { x: (g() < .5 ? -1 : 1) * (.8 + g() * 1.8), y: .5 + g() * 1.3, type: 'normal' };
+  const g = r.rng, pw = E.meterOf(r.m.pk.kicker).zc;
+  if (r.opts.mode === 'zonas') { const z = E.ZONES[Math.floor(g() * 9)]; return { x: z.x, y: z.y, pw }; }
+  return { x: (g() < .5 ? -1 : 1) * (.8 + g() * 1.8), y: .5 + g() * 1.3, pw };
 }
 function resolveKick(r, now) {
   const m = r.m, pk = m.pk, kSeat = pk.team, gSeat = 1 - pk.team;
@@ -153,7 +155,7 @@ wss.on('connection', ws => {
 function handle(ws, m) {
   const now = Date.now();
   if (m.t === 'create') {
-    const code = newCode(), r = { code, p: [{ token: String(m.token || ''), name: cleanName(m.name), ws: null }, null], opts: { lotSec: 30, mode: 'libre' },
+    const code = newCode(), r = { code, p: [{ token: String(m.token || ''), name: cleanName(m.name), ws: null }, null], opts: { lotSec: 15, mode: 'libre' },
       phase: 'lobby', last: now, rng: E.mulberry32(rnd32()), rematch: [false, false] };
     rooms.set(code, r); return bind(ws, r, 0);
   }
@@ -202,9 +204,9 @@ function handle(ws, m) {
       if (r.phase !== 'match' || r.m.stage !== 'wait') return;
       const mm = r.m, pk = mm.pk;
       if (seat === pk.team) {
-        const k = m.kick || {}, x = Number(k.x), y = Number(k.y);
-        if (!isFinite(x) || !isFinite(y) || !E.TYPES.includes(k.type)) return;
-        mm.choice[seat] = { x: Math.max(-3.9, Math.min(3.9, x)), y: Math.max(.02, Math.min(2.6, y)), type: k.type };
+        const k = m.kick || {}, x = Number(k.x), y = Number(k.y), pw = Number(k.pw);
+        if (!isFinite(x) || !isFinite(y) || !isFinite(pw)) return;
+        mm.choice[seat] = { x: Math.max(-3.9, Math.min(3.9, x)), y: Math.max(.02, Math.min(2.6, y)), pw: Math.max(0, Math.min(1, pw)) };
       } else {
         const d = Math.floor(Number(m.dive)); if (!(d >= 0 && d <= 8)) return;
         mm.choice[seat] = { dive: d };

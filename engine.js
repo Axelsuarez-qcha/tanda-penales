@@ -27,6 +27,19 @@ const KICK = {
 const MISHIT = 2.6;
 const PHYS = { rxS: 1.5, rxD: 2.0, ryM: 1.5, ryE: 1.35, s0n: .90, s0f: .72, s0ps: 4, s0pd: .50 }; // alcance y fuerza del arquero (calibrado)
 const MORALE = { goal: .35, miss: -.12 };
+/* MEDIDOR DE FUERZA (pw de 0 a 1). Hay una zona verde [zl, zh]: ahí el remate es seguro. Más fuerte que la zona = más difícil de atajar pero más riesgo de errar.
+   Un jugador mejor tiene la zona más ancha (llega más fuerte sin riesgo) y el cursor más lento. */
+const PW = { zc: .62, s0a: 1.02, s0b: .42, sx0: .30, sx1: .375, sxr: .55, pm0: .03, pmr: .17 };
+function meterOf(p) {
+  const l = clamp(ovr(p), 30, 99), q = (l - 30) / 69, zw = .05 + .04 * q;
+  return { zc: PW.zc, zw, zl: PW.zc - zw, zh: PW.zc + zw, period: Math.round(1050 + 650 * q), sd: .09 - .05 * q };
+}
+const pwLv = (lv, z) => lv === 0 ? .35 : lv === 1 ? z.zh * .96 : z.zh + .5 * (1 - z.zh);
+function pwOf(kick, z) {
+  if (typeof kick.pw === 'number') return clamp(kick.pw, 0, 1);
+  return kick.type === 'fuerte' ? pwLv(2, z) : z.zc; // compatibilidad con el formato viejo
+}
+const pwClass = (pw, z) => pw < z.zl ? 'suave' : pw <= z.zh ? 'ideal' : 'fuerte';
 /* Zonas del arquero (3x3): idx = fila*3 + columna. Fila 0 = abajo. Columna 0 = izquierda */
 const DX = [-2.3, 0, 2.3], DY = [.55, 1.2, 1.85];
 const DIVES = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) DIVES.push({ i: r * 3 + c, c, r, x: DX[c], y: DY[r] });
@@ -51,23 +64,25 @@ function keeperParams(d, type, m) {
   const stay = Math.abs(d.x) < 1;
   const reach = Math.exp(.18 * m.bg);
   const Rx = (stay ? PHYS.rxS : PHYS.rxD) * reach, Ry = (d.r === 1 ? PHYS.ryM : PHYS.ryE) * reach;
-  let s0 = type === 'normal' ? PHYS.s0n : type === 'fuerte' ? PHYS.s0f : (stay ? PHYS.s0ps : PHYS.s0pd);
-  s0 = clamp(s0 * (1 + .08 * m.bg), .05, 2.2);
+  let s0 = PW.s0a - PW.s0b * type; // acá 'type' es la fuerza (0 a 1)
+  s0 = clamp(s0 * (1 + .08 * m.bg), .05, 1);
   return { kx: d.x, ky: d.y, Rx, Ry, s0 };
 }
 function savep(x, y, kv) {
   const dx = (x - kv.kx) / kv.Rx, dy = (y - kv.ky) / kv.Ry, d2 = dx * dx + dy * dy;
   return d2 >= 1 ? 0 : clamp(kv.s0 * (1 - d2), 0, 1);
 }
-function kickParams(type, m) {
-  const b = KICK[type], f = Math.exp(-.35 * m.bk);
-  return { sx: b.sx * f, sy: b.sy * f, pm: clamp(b.pm * Math.exp(-.45 * m.bk), .004, .5) };
+function kickParams(pw, m, z) {
+  const f = Math.exp(-.35 * m.bk), r = pw > z.zh ? (pw - z.zh) / (1 - z.zh) : 0;
+  const sx = pw <= z.zh ? PW.sx0 + (PW.sx1 - PW.sx0) * (pw / z.zh) : PW.sx1 + PW.sxr * r;
+  const pm = pw <= z.zh ? PW.pm0 : PW.pm0 + PW.pmr * r;
+  return { sx: sx * f, sy: sx * f, pm: clamp(pm * Math.exp(-.45 * m.bk), .004, .5) };
 }
 /* Probabilidades (por cuadratura) de un punto de puntería + tipo contra una zona del arquero */
 function cellStats(aim, type, g, kv) {
   const acc = { goal: 0, save: 0, post: 0, bar: 0, wide: 0 };
   for (const sc of [1, MISHIT]) {
-    const w = sc === 1 ? 1 - g.pm : g.pm, scx = type === 'picada' && sc !== 1 ? 1.3 : sc;
+    const w = sc === 1 ? 1 - g.pm : g.pm, scx = sc;
     let goal = 0, save = 0, post = 0, bar = 0, wide = 0;
     for (let i = 0; i < NS.length; i++) {
       const x = aim.x + NS[i][0] * g.sx * scx, y = aim.y + NS[i][1] * g.sy * sc;
@@ -124,17 +139,12 @@ function topSide(K) {
   let best = null; for (const s of ['P1', 'P2', 'M']) { const [n, g] = K.s[s]; if (n >= 4 && g / n >= .8 && (!best || g / n > best.r)) best = { s, r: g / n, n }; } return best;
 }
 function perksOf(p) {
+  /* Perks que quedan (2026-12-04): Definidor / Se achica, Rinconero, Penalista, Referente, Atajapenales y Héroe de tandas. */
   const out = [], K = p.k, A = p.a, h = H(p);
   if (K) {
     const cl = clutch(K);
     if (cl && cl.kind === 'pos') out.push({ id: 'definidor', label: cl.w >= 4 ? 'Definidor de finales' : 'Definidor', tone: 'pos', desc: `Definió series convirtiendo (peso neto ${cl.w.toFixed(1)}: una final internacional vale mucho más que un cuarto de copa).${K.mw > 0 ? ' Erró alguna, y eso le resta un poco.' : ''}` });
     if (cl && cl.kind === 'neg') out.push({ id: 'seachica', label: 'Se achica', tone: 'neg', desc: `Erró penales que definían series (peso neto ${cl.w.toFixed(1)}): baja su chance en penales decisivos.` });
-    const net = K.abre[1] - (K.abre[0] - K.abre[1]);
-    if (net > 0) out.push({ id: 'abridor', label: 'Abridor', tone: 'pos', desc: 'Abrió una tanda y convirtió: bonus si patea el primer penal.' });
-    if (net < 0) out.push({ id: 'malabridor', label: 'Mal abridor', tone: 'neg', desc: 'Abrió una tanda y erró: penalización si patea el primer penal.' });
-    if (K.n >= 4 && K.g / K.n >= .82) out.push({ id: 'frio', label: 'Sangre fría', tone: 'pos', desc: 'Efectividad altísima en tandas reales.' });
-    if (K.tandas >= 4) out.push({ id: 'veterano', label: 'Veterano de tandas', tone: 'pos', desc: 'Jugó 4 o más tandas: se mantiene sereno en los penales decisivos.' });
-    if (K.out >= 2 && K.out / K.n >= .2) out.push({ id: 'afuera', label: 'Se le va afuera', tone: 'neg', desc: 'Tiene antecedentes de mandarla afuera: su puntería es menos precisa.' });
     if (topSide(K)) out.push({ id: 'rinconero', label: 'Rinconero', tone: 'pos', desc: 'Convierte más del 80% hacia su zona favorita: más preciso cuando apunta ahí.' });
   }
   if ((p.pen || 0) >= 5) out.push({ id: 'penalista', label: (p.pen >= 15 ? 'Penalista histórico' : 'Penalista'), tone: 'pos', desc: `Convirtió ${p.pen} penales en partidos.` });
@@ -142,23 +152,27 @@ function perksOf(p) {
   if (A) {
     if (A.n >= 8 && A.sv / Math.max(1, A.n - A.afuera) >= .35) out.push({ id: 'ataja', label: 'Atajapenales', tone: 'pos', desc: 'Ataja bastante más que el promedio.' });
     if (A.dw > 0) out.push({ id: 'heroe', label: 'Héroe de tandas', tone: 'pos', desc: `Definió series con una atajada (peso ${A.dw.toFixed(1)}): incomoda al pateador en penales decisivos.` });
-    if (A.adiv && A.adiv[0] >= 10 && A.adiv[1] / A.adiv[0] >= .55) out.push({ id: 'olfato', label: 'Olfato', tone: 'pos', desc: 'Adivina el lado en más de la mitad de los penales: llega un poco más lejos.' });
   }
   if (p.gk && h >= .9) out.push({ id: 'referente', label: 'Referente', tone: 'pos', desc: 'Arquero de gran jerarquía histórica: pesa en los momentos clave.' });
   return out;
 }
-/* Nivel de penal 30-99 */
+/* Nivel de penal 30-99 (2026-12-04).
+   Base = Índice Xeneize (h = percentil del Índice entre los 139 del juego): 42 a 97.
+   Historial de penales: nivel que sugieren sus penales (tandas + penales de partido; si es arquero, los que enfrentó al arco).
+   Peso del historial w = n / (n + k), con tope: pateadores k = 10, tope 65%; arqueros k = 25, tope 50% (la tasa de atajadas es muy ruidosa).
+   Con 1 o 2 penales el historial casi no mueve el Nivel; con 15 o 20 manda. */
+const PEN_K = 10, PEN_CAP = .65, GK_K = 25, GK_CAP = .5;
+const baseLvl = p => 42 + 55 * H(p);
+function penHist(p) {
+  if (p.gk) { const A = p.a; if (!A) return { n: 0, lvl: 0 }; const n = Math.max(0, A.n - A.afuera); return { n, lvl: n ? clamp(66 + (A.sv / n - .22) * 200, 30, 99) : 0 }; }
+  const K = p.k || { n: 0, g: 0 }, pen = p.pen || 0, n = K.n + pen / PEN_BASE;
+  return { n, lvl: n ? clamp(40 + ((K.g + pen) / n - .55) * 130, 30, 99) : 0 };
+}
+function histWeight(p) { const n = penHist(p).n; return p.gk ? Math.min(GK_CAP, n / (n + GK_K)) : Math.min(PEN_CAP, n / (n + PEN_K)); }
 function ovr(p) {
-  let v;
-  if (p.gk) {
-    const A = p.a; v = A ? 40 + (keeperStop(A) - .2) * 200 : 55;
-    v += (H(p) - .5) * 30; if (A && A.dw > 0) v += Math.min(10, 2 * A.dw);
-  } else {
-    v = 40 + (kickerRate(p) - .55) * 130 + (H(p) - .5) * 30;
-    const cl = clutch(p.k); if (cl && cl.kind === 'pos') v += Math.min(12, 1.5 * cl.w); if (cl && cl.kind === 'neg') v -= Math.min(10, 2 + 1.5 * cl.w);
-    if ((p.pen || 0) >= 5) v += 3;
-    for (const pk of perksOf(p)) if (!['definidor', 'seachica', 'penalista'].includes(pk.id)) v += pk.tone === 'pos' ? 2 : -3;
-  }
+  const w = histWeight(p); let v = (1 - w) * baseLvl(p) + w * penHist(p).lvl;
+  if (p.gk) { if (p.a && p.a.dw > 0) v += Math.min(5, .8 * p.a.dw); }
+  else { const cl = clutch(p.k); if (cl && cl.kind === 'pos') v += Math.min(5, cl.w); if (cl && cl.kind === 'neg') v -= Math.min(5, 1 + .8 * cl.w); }
   return Math.round(clamp(v, 30, 99));
 }
 
@@ -174,12 +188,10 @@ function modifiers(kicker, keeper, aimSide, ctx) {
   add(.5 * (hk - .5), 'Jerarquía histórica', 'k');
   if (kicker.pen >= 15) add(.2, 'Penalista histórico', 'k'); else if (kicker.pen >= 5) add(.1, 'Penalista', 'k');
   if (K && sd) { const s = K.s[sd]; add(clamp(1.0 * (shrink(s[1], s[0], GS[sd], 4) - GS[sd]), -.25, .25), 'Historial por zona', 'k'); const ts = topSide(K); if (ts && ts.s === sd) add(.2, 'Rinconero', 'k'); }
-  if (K && K.out >= 2 && K.out / K.n >= .2) add(-.2, 'Se le va afuera', 'k');
   if (ctx.gkKick && !K) add(-.2, 'Arquero pateando', 'k');
   if (A) {
     add(clamp(1.8 * (keeperStop(A) - .33), -.4, .4), 'Trayectoria del arquero', 'g');
     if (sd) { const s = A.ks[sd]; add(clamp(1.0 * (shrink(s[1], s[0], GKS[sd], 5) - GKS[sd]), -.25, .25), 'Historial del arquero en esa zona', 'g'); }
-    if (A.adiv && A.adiv[0] >= 10 && A.adiv[1] / A.adiv[0] >= .55) add(.12, 'Olfato', 'g');
   }
   add(.35 * (hg - .5), 'Jerarquía del arquero', 'g');
   if (ctx.decisive) {
@@ -187,11 +199,9 @@ function modifiers(kicker, keeper, aimSide, ctx) {
     const cl = clutch(K);
     if (cl && cl.kind === 'pos') add(clamp(.12 + .09 * cl.w, 0, .8), 'Definidor (saldo de series definidas)', 'k');
     if (cl && cl.kind === 'neg') add(-clamp(.08 + .05 * cl.w, 0, .5), 'Se achica (saldo de series definidas)', 'k');
-    if (K && K.tandas >= 4) add(.12, 'Veterano de tandas', 'k');
     if (A && A.dw > 0) add(clamp(.1 + .08 * A.dw, 0, .6), 'Héroe de tandas (arquero)', 'g');
     if (hg > .5) add(.3 * (hg - .5) * 2, 'Arquero referente en momentos clave', 'g');
   }
-  if (ctx.first && K) { const net = K.abre[1] - (K.abre[0] - K.abre[1]); if (net > 0) add(.25, 'Abridor', 'k'); else if (net < 0) add(-.25, 'Mal abridor', 'k'); }
   if (ctx.streak > 0) add(Math.min(.2, .06 * ctx.streak), 'Racha de goles del equipo', 'k');
   if (ctx.morale) add(ctx.morale, ctx.morale > 0 ? 'Moral alta' : 'Moral golpeada', 'k');
   if (ctx.hot) add(.12, 'Arquero crecido tras atajar', 'g');
@@ -200,16 +210,18 @@ function modifiers(kicker, keeper, aimSide, ctx) {
 }
 function resolveKick(rng, kicker, keeper, kick, diveIdx, ctx) {
   const side = physOf(kick.x), m = modifiers(kicker, keeper, side, ctx);
-  const g = kickParams(kick.type, m), kv = keeperParams(DIVES[diveIdx], kick.type, m);
+  const zn = meterOf(kicker), pw = pwOf(kick, zn);
+  const g = kickParams(pw, m, zn), kv = keeperParams(DIVES[diveIdx], pw, m);
   const mis = rng() < g.pm, sc = mis ? MISHIT : 1;
   const u1 = Math.max(1e-9, rng()), u2 = rng(), r = Math.sqrt(-2 * Math.log(u1));
-  const scx = kick.type === 'picada' && mis ? 1.3 : sc;
-  const x = kick.x + r * Math.cos(2 * Math.PI * u2) * g.sx * scx, y = Math.abs(kick.y + r * Math.sin(2 * Math.PI * u2) * g.sy * sc);
+  const scx = sc;
+  let x = kick.x + r * Math.cos(2 * Math.PI * u2) * g.sx * scx, y = Math.abs(kick.y + r * Math.sin(2 * Math.PI * u2) * g.sy * sc);
   const cls = classify(x, y); let result = cls, sp = 0;
   if (cls === 'in') { sp = savep(x, y, kv); result = rng() < sp ? 'save' : 'goal'; }
-  const st = cellStats(kick, kick.type, g, kv);
+  /* La pelota va donde fue: si es gol, entra y el arquero llega tarde; si es atajada, el arquero llega a tocarla. */
+  const st = cellStats(kick, pw, g, kv);
   const guess = Math.hypot(x - kv.kx, Math.abs(y) - kv.ky) < 1.2 && cls === 'in';
-  return { result, land: { x, y }, guess, mishit: mis, sp, p: { ...st, parts: m.parts, bk: m.bk, bg: m.bg }, kick, dive: diveIdx, sigma: { x: g.sx, y: g.sy } };
+  return { result, land: { x, y }, guess, mishit: mis, sp, p: { ...st, parts: m.parts, bk: m.bk, bg: m.bg }, kick: { x: kick.x, y: kick.y, pw }, pwc: pwClass(pw, zn), dive: diveIdx, sigma: { x: g.sx, y: g.sy } };
 }
 
 /* ---------- 4) TANDA ---------- */
@@ -258,13 +270,13 @@ class Shootout {
   ctxOf(pk) { return { decisive: pk.decisive, first: pk.first, morale: pk.morale, gkKick: pk.gkKick, streak: pk.streak, hot: pk.hot }; }
   /* kick = {x, y, type} (en modo zonas el punto se ajusta al centro de la zona) · dive = índice 0..8 */
   play(pk, kick, dive) {
-    if (this.mode === 'zonas') { let b = ZONES[0], bd = 1e9; for (const z of ZONES) { const d = Math.hypot(z.x - kick.x, z.y - kick.y); if (d < bd) { bd = d; b = z; } } kick = { x: b.x, y: b.y, type: kick.type }; }
-    else { const c = clampAim(kick.x, kick.y); kick = { x: c.x, y: c.y, type: kick.type }; }
+    if (this.mode === 'zonas') { let b = ZONES[0], bd = 1e9; for (const z of ZONES) { const d = Math.hypot(z.x - kick.x, z.y - kick.y); if (d < bd) { bd = d; b = z; } } kick = { x: b.x, y: b.y, pw: kick.pw, type: kick.type }; }
+    else { const c = clampAim(kick.x, kick.y); kick = { x: c.x, y: c.y, pw: kick.pw, type: kick.type }; }
     const out = resolveKick(this.rng, pk.kicker, pk.keeper, kick, dive, this.ctxOf(pk));
     const goal = out.result === 'goal';
     const key = this.phase === 'reg' ? 'kk' : this.phase;
     this[key][pk.team]++; if (goal) this.sc[pk.team]++; this.n++;
-    this.morale[pk.team] = kick.type === 'picada' ? (goal ? MORALE.goal : MORALE.miss) : 0;
+    this.morale[pk.team] = 0;
     this.streak[pk.team] = goal ? this.streak[pk.team] + 1 : 0;
     this.hot[1 - pk.team] = out.result === 'save' ? 1 : 0;
     const rec = { ...out, pk, scoreAfter: this.sc.slice() };
@@ -280,20 +292,17 @@ class Shootout {
 const XS = [-3.3, -2.6, -1.4, 0, 1.4, 2.6, 3.3], YS = [.4, 1.2, 2.05];
 function options(mode) {
   const out = [];
-  if (mode === 'zonas') for (const t of TYPES) for (const z of ZONES) out.push({ x: z.x, y: z.y, type: t });
-  else for (const t of TYPES) for (const y of YS) for (const x of XS) out.push({ x, y, type: t });
+  if (mode === 'zonas') for (const lv of [0, 1, 2]) for (const z of ZONES) out.push({ x: z.x, y: z.y, lv });
+  else for (const lv of [0, 1, 2]) for (const y of YS) for (const x of XS) out.push({ x, y, lv });
   return out;
 }
 const OPT = { libre: options('libre'), zonas: options('zonas') };
 function payoffMatrix(sh, pk) {
-  const ctx = sh.ctxOf(pk), opts = OPT[sh.mode], mc = {};
+  const ctx = sh.ctxOf(pk), opts = OPT[sh.mode], mc = {}, zn = meterOf(pk.kicker);
   const modsFor = side => mc[side] || (mc[side] = modifiers(pk.kicker, pk.keeper, side, ctx));
   return opts.map(o => {
-    const m = modsFor(physOf(o.x)), g = kickParams(o.type, m);
-    return DIVES.map(d => {
-      const st = cellStats(o, o.type, g, keeperParams(d, o.type, m));
-      return st.goal + (o.type === 'picada' ? st.goal * .03 - (1 - st.goal) * .01 : 0);
-    });
+    const m = modsFor(physOf(o.x)), pw = pwLv(o.lv, zn), g = kickParams(pw, m, zn);
+    return DIVES.map(d => cellStats(o, pw, g, keeperParams(d, pw, m)).goal);
   });
 }
 function solve(M, iters = 400) {
@@ -319,12 +328,11 @@ const _cache = { sh: null, n: -1, sol: null };
 function solved(sh, pk) { if (_cache.sh !== sh || _cache.n !== sh.n) { _cache.sh = sh; _cache.n = sh.n; _cache.sol = solve(payoffMatrix(sh, pk)); } return _cache.sol; }
 function aiKick(sh, pk, rng, diff = 'normal') {
   const { p } = solved(sh, pk), e = DIFF[diff], opts = OPT[sh.mode];
-  // "estilo" de la IA: usa la picada con moderación (más natural), salvo en dificultad difícil
-  const taste = { normal: 1, fuerte: .85, picada: diff === 'dificil' ? .6 : .3 };
-  let tp = p.map((x, i) => x * taste[opts[i].type]); const ts = tp.reduce((a, b) => a + b, 0); tp = tp.map(x => x / ts);
-  const w = tp.map(x => (1 - e) * x + e / p.length), o = opts[sampleIdx(rng, w)];
+  const w = p.map(x => (1 - e) * x + e / p.length), o = opts[sampleIdx(rng, w)], zn = meterOf(pk.kicker);
   const j = sh.mode === 'zonas' ? 0 : .12;
-  return { x: o.x + (rng() - .5) * 2 * j, y: o.y + (rng() - .5) * 2 * j, type: o.type };
+  /* la IA también "frena el cursor": le sale cerca de lo que busca, con un error chico que crece si el jugador es peor */
+  const pw0 = pwLv(o.lv, zn), pw = clamp(o.lv === 0 ? pw0 : pw0 + (rng() + rng() + rng() - 1.5) * zn.sd * .5, 0, 1);
+  return { x: o.x + (rng() - .5) * 2 * j, y: o.y + (rng() - .5) * 2 * j, pw };
 }
 function aiDive(sh, pk, rng, diff = 'normal') {
   const { q } = solved(sh, pk), e = DIFF[diff];
@@ -472,8 +480,8 @@ function vtAI(s, rng, diff) {
 /* ---------- 6c) SUBASTA CIEGA CON PATRÓN ----------
    11 lotes: el primero reúne a los 2 arqueros (se subasta el derecho a elegir) y los otros 10 son de campo. Todos los de campo comparten un rasgo oculto (el patrón). Cada lote dura
    LOT_SEC segundos y va soltando pistas. Gana la oferta más alta al terminar el tiempo (o cuando el rival se retira).
-   Una oferta en los últimos 3 s estira la subasta 5 s. Presupuesto: 100 fichas por equipo (el que patea primero parte con 95). */
-const AU = { SLOTS: 6, FIELD: 5, BUDGET: 100, FIRST_COST: 5, SNIPE: 3000, EXTEND: 5000, MAXEXT: 8, LOT_SEC: 60, PICK_MS: 12000 };
+   Una oferta en los últimos 3 s estira la subasta 3 s. Presupuesto: 50 fichas por equipo (el que patea primero parte con 47). */
+const AU = { SLOTS: 6, FIELD: 5, BUDGET: 50, FIRST_COST: 3, SNIPE: 3000, EXTEND: 3000, MAXEXT: 8, LOT_SEC: 60, PICK_MS: 12000 };
 const THEMES = [
   { id: 'inf', name: 'Surgidos de las inferiores', dim: 'org', test: p => p.org === 'Inferiores' },
   { id: 'zur', name: 'Zurdos', dim: 'pierna', test: p => p.pierna === 'I' },
@@ -486,9 +494,20 @@ const THEMES = [
   { id: 'd00', name: 'Jugaron sobre todo en los 2000', dim: 'dec', test: p => p.dec === 2000 },
   { id: 'd10', name: 'Jugaron sobre todo en los 2010', dim: 'dec', test: p => p.dec === 2010 },
   { id: 'd20', name: 'Jugaron sobre todo en los 2020', dim: 'dec', test: p => p.dec === 2020 },
+  { id: 'def', name: 'Defensores (centrales y laterales)', dim: 'pos', test: p => ['DFC', 'DFI', 'DFD', 'LI', 'LD'].includes(p.pos) },
+  { id: 'med', name: 'Volantes y enganches', dim: 'pos', test: p => ['MC', 'MCD', 'MCO', 'MI', 'MD', 'ENG'].includes(p.pos) },
+  { id: 'del', name: 'Delanteros y extremos', dim: 'pos', test: p => ['DC', 'SD', 'ED', 'EI', 'EXT'].includes(p.pos) },
+  { id: 'p150', name: 'Jugaron 150 partidos o más en Boca', dim: 'tray', test: p => p.pj >= 150 },
+  { id: 'poc', name: 'Pasaron poco por Boca: menos de 60 partidos', dim: 'tray', test: p => p.pj < 60 },
+  { id: 'g20', name: 'Hicieron 20 goles o más en Boca', dim: 'tray', test: p => p.gol >= 20 },
+  { id: 'lar', name: 'Estuvieron 5 años o más en el club', dim: 'tray', test: p => p.ult - p.deb >= 5 },
+  { id: 'ant', name: 'Debutaron antes de 1990', dim: 'dec', test: p => p.deb < 1990 },
+  { id: 'rec', name: 'Debutaron en 2015 o después', dim: 'dec', test: p => p.deb >= 2015 },
+  { id: 'ape', name: 'Apellido largo: 8 letras o más', dim: null, test: p => p.ap.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '').length >= 8 },
+  { id: 'tan', name: 'Patearon 3 penales o más en tandas', dim: null, test: p => !!(p.k && p.k.n >= 3) },
 ];
-const AU_CLUES = [['pos', 0], ['dec', 0], ['tray', 0], ['nombre', 20], ['perks', 40], ['nivel', 40]]; // en segundos de un lote de 60: con 30 s salen a los 0, 10 y 20
-const AU_LBL = { pos: 'Puesto', dec: 'Época', org: 'Cuna', pais: 'Nació en', pierna: 'Pierna', alt: 'Altura', sel: 'Selección', tray: 'En Boca', tandas: 'En tandas', perks: 'Perks', nombre: 'Nombre', nivel: 'Nivel' };
+const AU_CLUES = [['pos', 0], ['dec', 0], ['tray', 0], ['nombre', 0], ['perks', 0], ['nivel', 0]]; // todas las pistas salen de una (2026-12-04)
+const AU_LBL = { pos: 'Puesto', dec: 'Época', org: 'Cuna', pais: 'Nació en', pierna: 'Pierna', alt: 'Altura', sel: 'Selección', tray: 'Penales', tandas: 'En tandas', perks: 'Rasgos', nombre: 'Nombre', nivel: 'Nivel' };
 const POS_LBL = { ARQ: 'Arquero', DFC: 'Defensor central', DFI: 'Lateral izquierdo', DFD: 'Lateral derecho', LI: 'Lateral izquierdo', LD: 'Lateral derecho', MC: 'Volante central', MCD: 'Volante defensivo', MCO: 'Volante ofensivo', MI: 'Volante izquierdo', MD: 'Volante derecho', ENG: 'Enganche', ED: 'Extremo derecho', EI: 'Extremo izquierdo', EXT: 'Extremo', DC: 'Delantero', SD: 'Segundo delantero' };
 const decTxt = d => d === 1980 ? 'Años 80' : d === 1990 ? 'Años 90' : d === 2000 ? 'Años 2000' : d === 2010 ? 'Años 2010' : d === 2020 ? 'Años 2020' : 'Décadas del ' + d;
 function auThemesFor(players) {
@@ -497,26 +516,32 @@ function auThemesFor(players) {
 function auClueText(p, k) {
   switch (k) {
     case 'pos': return p.gk ? 'Arquero' : (POS_LBL[p.pos] || p.pos);
-    case 'dec': return decTxt(p.dec) + ' (debutó en ' + p.deb + ')';
+    case 'dec': return decTxt(p.dec);
     case 'org': return p.org === 'Inferiores' ? 'Surgido de las inferiores' : 'Llegó desde ' + p.org;
     case 'pais': return p.pais ? 'Nació en ' + p.pais : 'Sin dato de nacimiento';
     case 'pierna': return p.pierna === 'I' ? 'Zurdo' : p.pierna === 'D' ? 'Derecho' : 'Sin dato de pierna';
     case 'alt': return p.alt ? p.alt.toFixed(2).replace('.', ',') + ' m' : 'Sin dato de altura';
     case 'sel': return p.sel ? 'Jugó en su selección' : 'Nunca jugó en su selección';
-    case 'tray': return p.pj + ' partidos' + (p.gk ? '' : ', ' + p.gol + ' goles') + ' · ' + p.deb + '–' + (p.ult >= 2026 ? 'hoy' : p.ult);
+    case 'tray': {
+      if (p.gk) { const A = p.a, n = A ? Math.max(0, A.n - A.afuera) : 0; return n ? 'Atajó ' + A.sv + ' de ' + n + ' al arco en tandas' : 'Sin penales registrados'; }
+      const K = p.k, out = [];
+      if (K && K.n) out.push(K.g + ' de ' + K.n + ' en tandas');
+      if (p.pen) out.push(p.pen + (p.pen === 1 ? ' gol' : ' goles') + ' de penal en partidos');
+      return out.length ? out.join(' · ') : 'Sin penales registrados';
+    }
     case 'tandas': return p.gk ? (p.a && p.a.n ? 'Enfrentó ' + p.a.n + ' penales en tandas y atajó ' + p.a.sv : 'Sin tandas registradas') : (p.k && p.k.n ? 'Pateó ' + p.k.n + ' en tandas y convirtió ' + p.k.g : 'Sin penales en tandas registrados');
-    case 'perks': { const ps = perksOf(p); return ps.length ? ps.map(x => x.label).join(' · ') : 'Sin perks'; }
+    case 'perks': { const ps = perksOf(p); return ps.length ? ps.map(x => x.label).join(' · ') : 'Sin rasgos'; }
     case 'nombre': return p.nombre;
     case 'nivel': return String(ovr(p));
   }
 }
 function auClues(A, id, tSec) {
-  const p = A.byId[id], skip = A.wild[id] ? null : A.theme.dim, sc = A.lotSec / 60;
+  const p = A.byId[id], skip = null, sc = A.lotSec / 60;
   return AU_CLUES.filter(([k]) => k !== skip).map(([k, at]) => { const a = at * sc, shown = tSec >= a; return { k, label: AU_LBL[k], at: a, shown, text: shown ? auClueText(p, k) : null }; });
 }
 const auFairC = n => 1 + 14 * Math.pow(Math.max(0, n - 35) / 64, 2);
 function auNew(players, rng, o = {}) {
-  const themes = auThemesFor(players), th = (o.themeId && themes.find(t => t.id === o.themeId)) || pick(rng, themes);
+  const themes = auThemesFor(players), fresh = themes.filter(t => !(o.avoid || []).includes(t.id)), th = (o.themeId && themes.find(t => t.id === o.themeId)) || pick(rng, fresh.length ? fresh : themes);
   const fm = players.filter(p => !p.gk && th.test(p)), gm = players.filter(p => p.gk && th.test(p));
   const f = shuffle(rng, fm).slice(0, 10);
   const wildGK = gm.length < 2, g = shuffle(rng, wildGK ? players.filter(p => p.gk) : gm).slice(0, 2);
@@ -557,6 +582,7 @@ function auBid(A, t, amount, now) {
   if (amount <= c.bid || amount < 1) return { ok: false, why: 'baja' };
   if (amount > auMax(A, t)) return { ok: false, why: 'presupuesto' };
   c.bid = amount; c.leader = t; c.done[t] = true; c.done[1 - t] = false; c.bids.push({ t, amount, at: now });
+  if (auMax(A, 1 - t) <= amount) c.done[1 - t] = true; // el rival no puede superar la oferta: el lote se cierra ya
   let extended = false;
   if (c.end - now <= AU.SNIPE && c.ext < AU.MAXEXT) { c.end += AU.EXTEND; c.ext++; extended = true; }
   return { ok: true, extended };
@@ -608,7 +634,7 @@ function auAIInit(A, rng, diff, me) {
 function auAIMax(A, ai, now) {
   const c = A.cur, P = ai.P;
   if (c.pair) return Math.max(0, Math.min(Math.floor((A.choiceFair + ai.noise * .6) * (1 + (P.aggr - 1) * .35)), auMax(A, ai.me)));
-  const  tSec = (now - c.start) / 1000 / (A.lotSec / 60), r = Math.min(P.rmax, .2 + .8 * tSec / P.tfull);
+  const r = P.rmax; // con toda la data a la vista, la IA estima desde el primer segundo
   const est = A.mu + (A.fair[c.id] - A.mu) * r + ai.noise, slots = AU.SLOTS - A.teams[ai.me].length, per = A.budget[ai.me] / slots;
   const mult = Math.pow(clamp(per / A.mu, .7, 2.4), .8);
   return Math.min(Math.floor(est * mult * P.aggr), auMax(A, ai.me));
@@ -659,17 +685,15 @@ function narrateKick(rng, rec) {
   const pk = rec.pk, K = pk.kicker.ap, G = pk.keeper.ap, { kick, result, land, dive } = rec;
   const dv = DIVES[dive], dTxt = Math.abs(dv.x) < 1 ? `${G} se queda en el medio` : `${G} se tira ${dv.x < 0 ? 'a su izquierda' : 'a su derecha'}`;
   const where = placeText(land.x, Math.abs(land.y)), aimed = placeText(kick.x, kick.y);
-  const run = kick.type === 'picada' ? pick(rng, [`${K} se anima a la picada ${aimed}`, `${K} frena la carrera y levanta la pelota con delicadeza ${aimed}`, `¡Panenka! ${K} se la juega con un toque suave ${aimed}`])
-    : kick.type === 'fuerte' ? pick(rng, [`${K} toma carrera y le pega con todo ${aimed}`, `${K} la patea con furia ${aimed}`, `Zapatazo de ${K} ${aimed}`])
+  const run = rec.pwc === 'suave' ? pick(rng, [`${K} la acomoda con suavidad ${aimed}`, `${K} la toca con delicadeza ${aimed}`, `${K} no se la juega a la fuerza: la coloca ${aimed}`])
+    : rec.pwc === 'fuerte' ? pick(rng, [`${K} toma carrera y le pega con todo ${aimed}`, `${K} la patea con furia ${aimed}`, `Zapatazo de ${K} ${aimed}`])
     : pick(rng, [`${K} define con calma ${aimed}`, `${K} la acomoda con el borde interno ${aimed}`, `${K} la coloca ${aimed}`]);
   let out;
   if (result === 'goal') {
-    if (kick.type === 'picada') out = pick(rng, [`¡GOOOL! ¡Qué personalidad! ${dTxt} y la pelota entra suave, descolgada.`, `¡Gol! La picada que enloquece a todos. ${dTxt}.`]);
-    else if (rec.guess) out = pick(rng, [`¡GOOOL! ${G} llegó a tocarla pero no alcanzó. ¡Está adentro!`, `¡Gol! ${G} casi la saca, pero tenía demasiada violencia.`, `¡Adentro! Rozó los guantes de ${G} y se metió.`]);
+    if (rec.guess) out = pick(rng, [`¡GOOOL! ${G} llegó a tocarla pero no alcanzó. ¡Está adentro!`, `¡Gol! ${G} casi la saca, pero tenía demasiada violencia.`, `¡Adentro! Rozó los guantes de ${G} y se metió.`]);
     else out = pick(rng, [`¡GOOOL! ${dTxt}. No había nada que hacer.`, `¡Gol, gol, gol! ${dTxt} y la red se infla.`, `Adentro. ${dTxt}; el arquero la vio pasar.`]);
   } else if (result === 'save') {
-    if (kick.type === 'picada') out = pick(rng, [`¡Y ${G} no se la cree! La picada terminó en sus manos. ¡Qué papelón!`, `¡Atajó ${G}! Se quedó esperando la picada y la abrazó.`]);
-    else out = pick(rng, [`¡ATAJÓ ${G}! ¡Tapó con la mano de abajo!`, `¡Se la sacó ${G}! ¡Adivinó y la desvió!`, `¡Qué atajada! ${G} se estira y la manda al córner. ¡Increíble!`]);
+    out = pick(rng, [`¡ATAJÓ ${G}! ¡Tapó con la mano de abajo!`, `¡Se la sacó ${G}! ¡Adivinó y la desvió!`, `¡Qué atajada! ${G} se estira y la manda al córner. ¡Increíble!`]);
   } else if (result === 'post') out = pick(rng, [`¡AL PALO! ¡Pegó en el palo y salió! ¡Increíble!`, `¡El palo! ¡Cuánta mala suerte! La pelota vuelve al campo.`]);
   else if (result === 'bar') out = pick(rng, [`¡AL TRAVESAÑO! ¡Casi la rompe! Se va desviada.`, `¡Travesaño! La pelota pega arriba y se va... ¡afuera!`]);
   else out = rec.mishit ? pick(rng, [`¡Le pegó mal! La pelota se fue muy lejos del arco.`, `¡Mal impacto! Se le escapó y se fue ${where.includes('arriba') ? 'por arriba' : 'afuera'}.`]) : pick(rng, [`¡Y la tiró afuera! La buscó demasiado cerca del palo.`, `¡Se fue desviada! Nadie lo puede creer.`, `¡Afuera! La pelota pasó lejos del palo.`]);
@@ -680,7 +704,7 @@ function narrateEnd(rng, sh, names) {
   return pick(rng, [`¡Se terminó! ${names[w]} se queda con la tanda ${a} a ${b}.`, `¡Final! ${names[w]} gana ${a} a ${b} y lo festeja con todo.`]);
 }
 
-const Engine = { PHYS, SIDES, TYPES, DIVES, ZONES, GW, GH, PX, KICK, MORALE, mulberry32, shuffle, pick, clamp, shrink, calibrate, dataSide, physSide, physOf, perksOf, ovr, kickerRate, keeperStop,
+const Engine = { meterOf, pwLv, PHYS, SIDES, TYPES, DIVES, ZONES, GW, GH, PX, KICK, MORALE, mulberry32, shuffle, pick, clamp, shrink, calibrate, dataSide, physSide, physOf, perksOf, ovr, kickerRate, keeperStop,
   modifiers, kickParams, keeperParams, savep, classify, cellStats, resolveKick, Shootout, payoffMatrix, solve, aiKick, aiDive, aiOrder, options, placeText,
   newDraft, startDraft, turn, applyPick, legalPicks, feasible, AU, THEMES, auThemesFor, auClues, auNew, auStart, auElig, auMax, auNext, auBid, auPass, auDrop, auTick, auPickGK, auBestGK, auAIInit, auAIStep, auAIMax, VT, vtPrice, vtNew, vtStart, vtTurn, vtLegal, vtApply, vtAI, vtVal, vtFirst, narratePre, narrateKick, narrateEnd, get GS() { return GS; }, get GKS() { return GKS; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else root.Engine = Engine;
