@@ -624,6 +624,50 @@ details.tlr summary{cursor:pointer;font:600 17px var(--display);letter-spacing:.
 @keyframes tmov{from{left:2%}to{left:98%}}
 .tmcur{animation:tmov .9s linear infinite alternate}
 @media(prefers-reduced-motion:reduce){.tmcur{animation:none;left:50%}}
+
+/* ===== Pantalla final retro ===== */
+.fin{display:flex;flex-direction:column;gap:10px;max-width:680px;margin:8px auto 0;font-family:var(--px)}
+.fban{position:relative;overflow:hidden;text-align:center;padding:14px 10px 12px;border:3px solid #fff;box-shadow:0 0 0 3px #000;margin:0 3px;background:#06134a}
+.fban::before{content:'';position:absolute;inset:-60%;background:repeating-conic-gradient(from 0deg at 50% 50%,#ffc61a30 0 6deg,#0000 6deg 12deg);animation:vsspin 18s linear infinite}
+.fban.lose::before{background:repeating-conic-gradient(from 0deg at 50% 50%,#c0282d28 0 6deg,#0000 6deg 12deg)}
+.fban>*{position:relative}
+.fvt{font:700 clamp(28px,9vw,46px)/1 var(--px);letter-spacing:.03em;text-transform:uppercase;color:var(--gold);text-shadow:4px 4px 0 #000;margin-bottom:10px;animation:rblink 1.1s steps(2) infinite}
+.fban.lose .fvt{color:#ff7a74;animation:none}
+@keyframes rblink{50%{filter:brightness(1.35)}}
+.fsc{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:8px;background:#06134acc;border:3px solid #fff;box-shadow:0 0 0 2px #000;padding:6px 10px}
+.fsc b{font:700 34px/1 var(--px);color:var(--gold);text-shadow:3px 3px 0 #000}
+.fsc i{font:700 20px var(--px);font-style:normal;color:#fff}
+.fn{font:700 12px var(--px);text-transform:uppercase;text-shadow:2px 2px 0 #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fn.l{text-align:right}.fn.r{text-align:left}.fn.tb{color:#8fbcff}.fn.to{color:var(--gold)}
+.faws{display:flex;flex-direction:column;gap:8px;margin:0 3px}
+.faw{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;padding:8px 10px;border:3px solid #fff;box-shadow:0 0 0 3px #000;background:linear-gradient(#0a1f7a,#06134a)}
+.fpf{width:64px;aspect-ratio:32/38;object-fit:cover;image-rendering:pixelated;border:3px solid #fff;box-shadow:0 0 0 2px #000;background:#0004}
+.fpf.none{display:flex;align-items:center;justify-content:center;font:700 22px var(--px);color:#fff6}
+.ftx{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ftag{align-self:flex-start;font:700 9px var(--px);letter-spacing:.1em;text-transform:uppercase;padding:3px 7px;border:2px solid #fff;background:#000;color:var(--gold)}
+.faw.mej .ftag{color:#6bff9e}.faw.bur .ftag{color:#ff8a8a}
+.ftx b{font:700 14px/1.1 var(--px);text-transform:uppercase;color:#fff;text-shadow:2px 2px 0 #000;overflow-wrap:anywhere}
+.ftx em{font:700 10px var(--px);font-style:normal;text-transform:uppercase}
+.ftx em .tb{color:#8fbcff}.ftx em .to{color:var(--gold)}
+.ftx p{margin:0;font:400 19px/1.05 var(--vt);color:#dbe6ff}
+.faw.fig{border-color:var(--gold)}.faw.bur{border-color:#ff8a8a}
+.ftl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 3px}
+.ftc{border:3px solid #fff;box-shadow:0 0 0 3px #000;background:#06134a;padding:7px 8px;display:flex;flex-direction:column;gap:4px}
+.ftc h4{margin:0 0 3px;text-align:center;font:700 11px var(--px);letter-spacing:.08em;text-transform:uppercase;text-shadow:2px 2px 0 #000}
+.ftc h4.tb{color:#8fbcff}.ftc h4.to{color:var(--gold)}
+.fr{display:flex;align-items:center;gap:8px;padding:2px 4px;background:#0003}
+.fr i{flex:none;width:14px;height:14px;border:2px solid #fff;background:#27c45f}
+.fr.m i{background:#d4302f}
+.fr span{font:400 19px/1 var(--vt);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr.m span{color:#ffb3b0}
+.fbtns{display:flex;flex-direction:column;gap:8px;margin:2px 3px 0}
+.fin .fbtn{border-radius:0;font:700 17px var(--px);padding:13px 8px;background:#ffc61a;color:#1b1500;border:3px solid #fff;box-shadow:0 0 0 2px #000,inset -3px -3px 0 #b88a00,inset 3px 3px 0 #ffe27a;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.fin .fbtn.gh{background:#06134a;color:#fff;font-size:13px;padding:10px;box-shadow:0 0 0 2px #000,inset -3px -3px 0 #02082a,inset 3px 3px 0 #1d3f9e}
+.fin .fbtn:active:not([disabled]){transform:translateY(2px)}
+.fin .fbtn[disabled]{opacity:.55}
+@media(min-width:701px){.faws{flex-direction:row}.faw{flex:1;grid-template-columns:1fr;text-align:center;justify-items:center}.faw .fpf{width:84px}.ftx{align-items:center}.ftag{align-self:center}.fbtns{flex-direction:row}.fbtns .fbtn{flex:1}}
+@media(max-width:380px){.fsc b{font-size:28px}.fn{font-size:10px}.ftx b{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.fban::before,.fvt{animation:none}}
 </style>
 </head>
 <body>
@@ -2651,15 +2695,13 @@ function endScr(){
   if (!S.endText) S.endText=E.narrateEnd(S.rng,sh,T);
   const aw=tandaAwards(sh);
   const nm=t=>t===0?(S.online?esc(S.myName):'Azul'):(S.online?esc(S.rivalName):'Oro');
-  const tmc=(t,vos)=>`<span class="${t===0?'tb':'to'}">${nm(t)}${vos&&t===0?' (vos)':''}${vos&&t===1&&!S.online?' (IA)':''}</span>`;
-  const card=(cls,lab,o,none)=>`<div class="aw ${cls}"><small>${lab}</small>${o?`<b>${esc(o.p.nombre)}</b><span class="small">${tmc(o.team,true)}</span><div class="small" style="margin-top:4px">${o.why}.</div>`:`<b>—</b><div class="small muted">${none}</div>`}</div>`;
-  const resTxt=r=>r.result==='goal'?'Gol':r.result==='save'?'Atajado':r.result==='post'?'Palo':r.result==='bar'?'Travesaño':'Afuera';
-  const ph=r=>r.pk.phase==='reg'?'Penal '+r.pk.round:r.pk.phase==='gk'?'Arqueros':'Muerte súbita '+r.pk.round;
-  const pls=t=>`<div class="plc t${t}"><h4 class="${t===0?'tb':'to'}">${nm(t)}</h4>${L.filter(r=>r.pk.team===t).map(r=>`<div class="pl ${r.result==='goal'?'g':'m'}">${esc(r.pk.kicker.ap)}</div>`).join('')}</div>`;
-  return `<div class="verdict ${won?'win':'lose'}"><div class="vt">${won?'¡Ganaste!':'Perdiste'}</div><div class="vscore"><span class="vn l">${tmc(0)}</span><b>${sh.sc[0]}</b><i>-</i><b>${sh.sc[1]}</b><span class="vn r">${tmc(1)}</span></div></div>
-  <div class="awards">${card('fig','Figura de la tanda',aw.figura,'')}${card('','Mejor pateador',aw.mejor,'Nadie convirtió.')}${card('bur','El burro',aw.burro,'Nadie erró un penal.')}</div>
-  <div class="row" style="justify-content:center;margin:16px 0"><button class="btn big" id="again" ${S.rematchSent?'disabled':''}>${S.rematchSent?'Esperando a tu rival...':'Revancha'}</button><button class="btn ghost" id="home">Inicio</button></div>
-  <div class="plg">${pls(0)}${pls(1)}</div>`;
+  const who=(t)=>`<span class="${t===0?'tb':'to'}">${nm(t)}${t===0?' (vos)':(S.online?'':' (IA)')}</span>`;
+  const card=(cls,lab,o,none)=>`<div class="faw ${cls}">${o?`<img class="fpf" alt="" src="${profUrl(o.p,o.team)}">`:'<div class="fpf none">?</div>'}<div class="ftx"><span class="ftag">${lab}</span>${o?`<b>${esc(o.p.nombre)}</b><em>${who(o.team)}</em><p>${o.why}.</p>`:`<b>—</b><p>${none}</p>`}</div></div>`;
+  const col=t=>`<div class="ftc t${t}"><h4 class="${t===0?'tb':'to'}">${nm(t)}</h4>${L.filter(r=>r.pk.team===t).map(r=>`<div class="fr ${r.result==='goal'?'g':'m'}"><i></i><span>${esc(r.pk.kicker.ap)}</span></div>`).join('')}</div>`;
+  return `<div class="fin"><div class="fban ${won?'win':'lose'}"><div class="fvt">${won?'¡Ganaste!':'Perdiste'}</div><div class="fsc"><span class="fn l ${'tb'}">${nm(0)}</span><b>${sh.sc[0]}</b><i>-</i><b>${sh.sc[1]}</b><span class="fn r to">${nm(1)}</span></div></div>
+  <div class="faws">${card('fig','Figura de la tanda',aw.figura,'')}${card('mej','Mejor pateador',aw.mejor,'Nadie convirtió.')}${card('bur','El burro',aw.burro,'Nadie erró un penal.')}</div>
+  <div class="ftl">${col(0)}${col(1)}</div>
+  <div class="fbtns"><button class="fbtn" id="again" ${S.rematchSent?'disabled':''}>${S.rematchSent?'Esperando a tu rival...':'Revancha'}</button><button class="fbtn gh" id="home">Inicio</button></div></div>`;
 }
 function bindEnd(){ $('#again').onclick=()=>{ if(S.online){ S.rematchSent=true; olSend({t:'rematch'}); render(); } else newGame(S.sim); }; $('#home').onclick=()=>{ if(S.online) olLeave(); else {S=null;render();} }; }
 
