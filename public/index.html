@@ -594,6 +594,33 @@ details.tlr summary{cursor:pointer;font:600 17px var(--display);letter-spacing:.
 .fb span::before{display:none}
 .fb span::after{content:'';position:absolute;bottom:-8px;left:50%;margin-left:-4px;border:4px solid transparent;border-top:6px solid #000;border-bottom:0}
 @media(min-width:701px){.fb span{font-size:22px}}
+
+/* ===== Celular: sin hueco abajo y con teclado abierto ===== */
+@media(max-width:700px){
+  body.mfit .cab{justify-content:center;gap:8px}
+  body.mfit .chatrow{margin-top:0}
+  body.mfit .ctl{display:flex;flex-direction:column;justify-content:center;gap:8px;flex:0 1 auto}
+  body.mfit .cab .mbar{height:30px}
+  body.mfit .cab .fbtn{min-height:48px;max-height:76px;padding:14px 8px;font-size:20px}
+  body.mfit .relato.say,body.mfit .say{min-height:52px;display:flex;flex-direction:column;justify-content:center}
+  body.mfit .say p.ask{font-size:22px}
+  body.mfit.typing .topbar,body.mfit.typing .notice,body.mfit.typing .say,body.mfit.typing .ctl{display:none}
+  body.mfit.typing .cab{justify-content:flex-start;gap:6px}
+  body.mfit.typing .field{width:min(calc(100% - 6px),calc((100dvh - 120px)*1.5625))}
+}
+
+/* ===== Marcador en pantallas angostas ===== */
+.cab .board{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+@media(max-width:380px){
+  .cab .board{padding:6px 7px;gap:5px}
+  .cab .board .tn{font-size:9px}
+  .cab .score{font-size:26px}
+  .cab .score small{font-size:7px}
+  .cab .dots{gap:2px}
+  .cab .dot{width:11px;height:11px;font-size:7px;border-width:1px}
+  .np b{font-size:10px}.np small{font-size:7px}.np i{font-size:8px}
+  .fb{max-width:50%}
+}
 </style>
 </head>
 <body>
@@ -1394,6 +1421,7 @@ function render(){
   const f = {toss:toss, draft:draft, order:orderScr, match:match, end:endScr, ollobby:olLobby, oltoss:olToss}[S.screen];
   app.innerHTML = top + f();
   document.body.classList.toggle('mfit', S.screen==='match');
+  document.body.classList.remove('typing');
   bindLeave(); bindMus(); audSync();
   ({toss:bindToss, draft:bindDraft, order:bindOrder, match:bindMatch, end:bindEnd, ollobby:bindOlLobby, oltoss:bindOlToss}[S.screen])();
   if (S.screen==='match' && S.pk){ bindChat(); pxStart(); } else { pxStop(); dockSync(); }
@@ -2380,6 +2408,7 @@ function bindChat() {
   dockSync();
   ['k', 'g'].forEach(r => { if (S.chat && S.chat[r]) bubPut(r, S.chat[r], false); });
   const ci = $('#chIn'), go = $('#chGo'); if (!ci) return;
+  ci.onfocus = () => document.body.classList.add('typing'); ci.onblur = () => setTimeout(() => document.body.classList.remove('typing'), 120);
   ci.value = S.chatDraft || ''; ci.oninput = () => { S.chatDraft = ci.value; };
   const send = () => { chatSend(ci.value); ci.value = ''; S.chatDraft = ''; };
   ci.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); send(); } }; go.onclick = send;
