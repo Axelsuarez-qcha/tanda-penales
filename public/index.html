@@ -1853,7 +1853,7 @@ function goalSvg(pk, rec){
    ${marks}
   </svg>`;
 }
-function promptText(mine,free){ if(!mine) return S.sel.dive==null?'Elegí hacia dónde tirarte':'Confirmá tu tiro'; if(!free) return S.sel.aim?'Confirmá el remate':'Elegí la zona del remate'; return S.sel.aim?'Mové el punto o confirmá el remate':'Tocá el arco para apuntar'; }
+function promptText(mine,free){ if(!mine) return S.sel.dive==null?'Elegí hacia dónde tirarte':'Confirmá tu tirada'; if(!free) return S.sel.aim?'Confirmá el remate':'Elegí la zona del remate'; return S.sel.aim?'Mové el punto o confirmá el remate':'Tocá el arco para apuntar'; }
 function meterHtml(){
   const z=E.meterOf(S.pk.kicker), a=Math.round(z.zl*100), b=Math.round(z.zh*100);
   return `<div class="meter" id="meter"><div class="mhead"><span>Fuerza</span><b id="mst"> </b></div>
